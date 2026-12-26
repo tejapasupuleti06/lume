@@ -38,6 +38,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Shows exact crash details if anything fails at startup -->
+        <activity
+            android:name=".CrashActivity"
+            android:exported="false" />
+
         <!-- Auto-captures UPI / Card / Bank payment notifications 100% on-device -->
         <service
             android:name=".tracking.PaymentNotificationListener"

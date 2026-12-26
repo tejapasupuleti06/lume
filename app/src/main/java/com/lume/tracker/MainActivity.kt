@@ -24,8 +24,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        requestPostNotificationsIfNeeded()
+        runCatching { enableEdgeToEdge() }
+        runCatching { requestPostNotificationsIfNeeded() }
 
         setContent {
             LumeRoot(

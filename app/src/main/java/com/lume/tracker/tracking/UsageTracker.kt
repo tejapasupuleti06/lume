@@ -23,8 +23,9 @@ data class AppUsageInfo(
 
 object UsageTracker {
 
-    fun hasUsagePermission(context: Context): Boolean {
-        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+    fun hasUsagePermission(context: Context): Boolean = runCatching {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            ?: return@runCatching false
         val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             appOps.unsafeCheckOpNoThrow(
                 AppOpsManager.OPSTR_GET_USAGE_STATS,
@@ -39,22 +40,25 @@ object UsageTracker {
                 context.packageName
             )
         }
-        return mode == AppOpsManager.MODE_ALLOWED
-    }
+        mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
 
     fun openUsageAccessSettings(context: Context) {
-        val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        runCatching {
+            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        }
     }
 
     fun queryAppUsage(
         context: Context,
         daysBack: Int,
         limits: Map<String, Int>
-    ): List<AppUsageInfo> {
-        if (!hasUsagePermission(context)) return emptyList()
+    ): List<AppUsageInfo> = runCatching {
+        if (!hasUsagePermission(context)) return@runCatching emptyList()
 
-        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return@runCatching emptyList()
         val pm = context.packageManager
 
         val cal = Calendar.getInstance()
@@ -70,9 +74,13 @@ object UsageTracker {
         val startMs = cal.timeInMillis
 
         val interval = if (daysBack <= 1) UsageStatsManager.INTERVAL_DAILY else UsageStatsManager.INTERVAL_WEEKLY
-        val stats = usm.queryAndAggregateUsageStats(startMs, endMs)
+        val stats = runCatching { usm.queryAndAggregateUsageStats(startMs, endMs) }
+            .getOrNull()
+            .orEmpty()
             .ifEmpty {
-                usm.queryUsageStats(interval, startMs, endMs)
+                runCatching { usm.queryUsageStats(interval, startMs, endMs) }
+                    .getOrNull()
+                    .orEmpty()
                     .associateBy { it.packageName }
             }
 
@@ -83,13 +91,12 @@ object UsageTracker {
             "com.android.chrome" to 60
         )
 
-        return stats.values
+        stats.values
             .filter { it.packageName != context.packageName && it.totalTimeInForeground >= 60_000L }
             .mapNotNull { stat ->
-                val pkg = stat.packageName
+                val pkg = stat.packageName ?: return@mapNotNull null
                 val appInfo = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return@mapNotNull null
-                // Skip non-launchable background system packages
-                if (pm.getLaunchIntentForPackage(pkg) == null) return@mapNotNull null
+                if (runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull() == null) return@mapNotNull null
 
                 val label = runCatching { pm.getApplicationLabel(appInfo).toString() }.getOrDefault(pkg)
                 val icon = runCatching { pm.getApplicationIcon(pkg) }.getOrNull()
@@ -108,7 +115,7 @@ object UsageTracker {
                 )
             }
             .sortedByDescending { it.minutes }
-    }
+    }.getOrDefault(emptyList())
 
     private fun classifyCategory(pkg: String, info: ApplicationInfo): String {
         val lower = pkg.lowercase()

@@ -32,7 +32,10 @@ abstract class LumeDatabase : RoomDatabase() {
                     context.applicationContext,
                     LumeDatabase::class.java,
                     "lume_local.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
 
         suspend fun seedIfNeeded(database: LumeDatabase) {

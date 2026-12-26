@@ -240,10 +240,9 @@ fun LumeRoot(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(20.dp))
                                         .background(if (active) g.activePillFill else Color.Transparent)
-                                        .border(
-                                            width = if (active) 1.dp else 0.dp,
-                                            color = if (active) g.activePillBorder else Color.Transparent,
-                                            shape = RoundedCornerShape(20.dp)
+                                        .then(
+                                            if (active) Modifier.border(1.dp, g.activePillBorder, RoundedCornerShape(20.dp))
+                                            else Modifier
                                         )
                                         .clickable { currentTab = idx }
                                         .padding(vertical = 8.dp),

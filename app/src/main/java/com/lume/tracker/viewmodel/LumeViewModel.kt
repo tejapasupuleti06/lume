@@ -85,8 +85,10 @@ class LumeViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            val s = prefs.current()
-            if (s.appLockEnabled) _isLocked.value = true
+            runCatching {
+                val s = prefs.current()
+                if (s.appLockEnabled) _isLocked.value = true
+            }
             refreshSystemState()
         }
     }
@@ -102,8 +104,10 @@ class LumeViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshUsage(daysBack: Int) {
         _usageDaysBack.value = daysBack
         viewModelScope.launch(Dispatchers.IO) {
-            val limitsMap = dao.getAllAppLimits().associate { it.packageName to it.limitMinutes }
-            _appUsage.value = UsageTracker.queryAppUsage(context, daysBack, limitsMap)
+            runCatching {
+                val limitsMap = dao.getAllAppLimits().associate { it.packageName to it.limitMinutes }
+                _appUsage.value = UsageTracker.queryAppUsage(context, daysBack, limitsMap)
+            }
         }
     }
 

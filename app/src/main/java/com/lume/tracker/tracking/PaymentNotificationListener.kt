@@ -33,36 +33,38 @@ class PaymentNotificationListener : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
 
         scope.launch {
-            val db = LumeDatabase.get(applicationContext)
-            val prefs = LumePrefs(applicationContext).current()
-            val rules = db.dao().getAllRules()
+            runCatching {
+                val db = LumeDatabase.get(applicationContext)
+                val prefs = LumePrefs(applicationContext).current()
+                val rules = db.dao().getAllRules()
 
-            val parsed = PaymentParser.parseNotification(
-                packageName = sbn.packageName,
-                title = title,
-                text = text,
-                timestampMs = sbn.postTime,
-                rules = rules
-            ) ?: return@launch
-
-            if (prefs.dedupEnabled && db.dao().countByFingerprint(parsed.fingerprint) > 0) {
-                return@launch
-            }
-
-            val id = db.dao().insertTransaction(
-                TransactionEntity(
+                val parsed = PaymentParser.parseNotification(
+                    packageName = sbn.packageName,
+                    title = title,
+                    text = text,
                     timestampMs = sbn.postTime,
-                    merchant = parsed.merchant,
-                    amount = parsed.amount,
-                    sector = parsed.sector,
-                    source = parsed.source,
-                    kind = parsed.kind,
-                    fingerprint = parsed.fingerprint
-                )
-            )
-            if (id <= 0L) return@launch
+                    rules = rules
+                ) ?: return@runCatching
 
-            postReviewNotification(id, parsed, prefs.currency)
+                if (prefs.dedupEnabled && db.dao().countByFingerprint(parsed.fingerprint) > 0) {
+                    return@runCatching
+                }
+
+                val id = db.dao().insertTransaction(
+                    TransactionEntity(
+                        timestampMs = sbn.postTime,
+                        merchant = parsed.merchant,
+                        amount = parsed.amount,
+                        sector = parsed.sector,
+                        source = parsed.source,
+                        kind = parsed.kind,
+                        fingerprint = parsed.fingerprint
+                    )
+                )
+                if (id <= 0L) return@runCatching
+
+                postReviewNotification(id, parsed, prefs.currency)
+            }
         }
     }
 
@@ -110,17 +112,19 @@ class PaymentNotificationListener : NotificationListenerService() {
     }
 
     companion object {
-        fun isEnabled(context: Context): Boolean {
+        fun isEnabled(context: Context): Boolean = runCatching {
             val flat = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
-                ?: return false
+                ?: return@runCatching false
             val cn = ComponentName(context, PaymentNotificationListener::class.java).flattenToString()
-            return flat.contains(cn)
-        }
+            flat.contains(cn)
+        }.getOrDefault(false)
 
         fun openSettings(context: Context) {
-            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
+            runCatching {
+                val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            }
         }
     }
 }
